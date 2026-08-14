@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ITER Tokamak Power Output Simulation</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg-color: #0b0f19;
+            --panel-bg: #151c2e;
+            --accent-blue: #00d2ff;
+            --accent-glow: #00d2ff88;
+            --text-color: #e2e8f0;
+            --text-muted: #94a3b8;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        header h1 {
+            margin: 0;
+            color: var(--accent-blue);
+            text-shadow: 0 0 10px var(--accent-glow);
+        }
+
+        header p {
+            color: var(--text-muted);
+            margin-top: 5px;
+        }
+
+        .container {
+            display: grid;
+            grid-template-columns: 320px 1fr;
+            gap: 20px;
+            max-width: 1300px;
+            margin: 0 auto;
+        }
+
+        .panel {
+            background-color: var(--panel-bg);
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+            border: 1px solid #232d42;
+        }
+
+        .control-group {
+            margin-bottom: 20px;
+        }
+
+        .control-group label {
+            display: flex;
+            justify-content: space-between;
+            font-weight: 600;
+            margin-bottom: 8px;
+            font-size: 0.9em;
+        }
+
+        .control-group label span.value {
+            color: var(--accent-blue);
+        }
+
+        input[type="range"] {
+            width: 100%;
+            accent-color: var(--accent-blue);
+            cursor: pointer;
+        }
+
+        .btn {
+            background-color: var(--accent-blue);
+            color: #000;
+            font-weight: bold;
+            border: none;
+            padding: 12px 20px;
+            border-radius: 6px;
+            cursor: pointer;
+            width: 100%;
+            transition: all 0.2s ease;
+            margin-bottom: 10px;
+        }
+
+        .btn:hover {
+            box-shadow: 0 0 15px var(--accent-glow);
+            transform: translateY(-1px);
+        }
+
+        .btn-secondary {
+            background-color: #334155;
+            color: #fff;
+        }
+
+        .btn-secondary:hover {
+            background-color: #475569;
+            box-shadow: none;
+        }
+
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .metric-card {
+            background-color: #1e293b;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+            border-left: 4px solid var(--accent-blue);
+        }
+
+        .metric-card h3 {
+            margin: 0;
+            font-size: 0.8em;
+            color: var(--text-muted);
+            text-transform: uppercase;
+        }
+
+        .metric-card p {
+            margin: 8px 0 0 0;
+            font-size: 1.5em;
+            font-weight: bold;
+        }
+
+        .vis-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+
+        canvas {
+            background-color: #0d1117;
+            border-radius: 8px;
+            width: 100%;
+            height: 300px;
+        }
+
+        .timer-display {
+            font-family: monospace;
+            font-size: 1.2em;
+            text-align: center;
+            margin-bottom: 15px;
+            color: #38bdf8;
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>ITER Tokamak Plasma & Power Simulation</h1>
+    <p>Explore how Magnetic Field Strength ($B$), Auxiliary Heating ($P_{aux}$), and Density ($n$) drive fusion power generation.</p>
+</header>
+
+<div class="container">
+    <div class="panel">
+        <h2>Control Parameters</h2>
+        <hr style="border-color: #232d42; margin-bottom: 20px;">
+
+        <div class="control-group">
+            <label>
+                Magnetic Field ($B$)
+                <span class="value" id="val-b">5.3 T</span>
+            </label>
+            <input type="range" id="slider-b" min="1.0" max="13.0" step="0.1" value="5.3">
+            <small style="color: var(--text-muted);">Higher $B$ prevents thermal escape & turbulence.</small>
+        </div>
+
+        <div class="control-group">
+            <label>
+                Auxiliary Power ($P_{aux}$)
+                <span class="value" id="val-paux">50 MW</span>
+            </label>
+            <input type="range" id="slider-paux" min="0" max="100" step="1" value="50">
+            <small style="color: var(--text-muted);">External heating (NBI & RF systems).</small>
+        </div>
+
+        <div class="control-group">
+            <label>
+                Plasma Density ($n$)
+                <span class="value" id="val-n">1.0 ×10²⁰ m⁻³</span>
+            </label>
+            <input type="range" id="slider-n" min="0.2" max="2.5" step="0.05" value="1.0">
+            <small style="color: var(--text-muted);">Ion concentration inside plasma volume.</small>
+        </div>
+
+        <hr style="border-color: #232d42; margin: 20px 0;">
+
+        <h3>Data Recording Controls</h3>
+        <div class="timer-display" id="timer">Recorded Time: 00:00.0</div>
+        <button class="btn" id="btn-toggle">Start Recording</button>
+        <button class="btn btn-secondary" id="btn-reset">Reset Recording</button>
+    </div>
+
+    <div>
+        <div class="metrics-grid">
+            <div class="metric-card">
+                <h3>Plasma Temp ($T$)</h3>
+                <p id="metric-temp">15.2 keV</p>
+            </div>
+            <div class="metric-card">
+                <h3>Gain Factor ($Q$)</h3>
+                <p id="metric-q">10.0</p>
+            </div>
+            <div class="metric-card">
+                <h3>Fusion Power Output</h3>
+                <p id="metric-pfus">500 MW</p>
+            </div>
+            <div class="metric-card" style="border-left-color: #10b981;">
+                <h3>Net Electrical Power</h3>
+                <p id="metric-pelec" style="color: #10b981;">110 MW</p>
+            </div>
+        </div>
+
+        <div class="vis-container">
+            <div class="panel">
+                <h3 style="margin-top:0;">Tokamak Cross-Section</h3>
+                <canvas id="tokamakCanvas"></canvas>
+            </div>
+            <div class="panel">
+                <h3 style="margin-top:0;">Electrical Power vs. Time</h3>
+                <canvas id="chartCanvas"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- Physics Engine Variables ---
+    const VOL_ITER = 840; // ITER plasma volume (m³)
+    const ETH_EFF = 0.38; // Thermal to electrical efficiency (38%)
+    
+    // UI Sliders
+    const sliderB = document.getElementById('slider-b');
+    const sliderPaux = document.getElementById('slider-paux');
+    const sliderN = document.getElementById('slider-n');
+
+    // UI Values
+    const valB = document.getElementById('val-b');
+    const valPaux = document.getElementById('val-paux');
+    const valN = document.getElementById('val-n');
+
+    // UI Metrics
+    const metricTemp = document.getElementById('metric-temp');
+    const metricQ = document.getElementById('metric-q');
+    const metricPfus = document.getElementById('metric-pfus');
+    const metricPelec = document.getElementById('metric-pelec');
+
+    // Canvas & Chart Setup
+    const tokamakCanvas = document.getElementById('tokamakCanvas');
+    const tokCtx = tokamakCanvas.getContext('2d');
+    const chartCanvas = document.getElementById('chartCanvas');
+
+    // Adjust Canvas Resolution
+    tokamakCanvas.width = tokamakCanvas.clientWidth;
+    tokamakCanvas.height = tokamakCanvas.clientHeight;
+
+    // Timer & Recording State
+    let isRecording = false;
+    let startTime = 0;
+    let elapsedTime = 0;
+    let timerInterval = null;
+
+    // Chart.js Configuration
+    const powerChart = new Chart(chartCanvas, {
+        type: 'line',
+        data: {
+            labels: [],
+            datasets: [{
+                label: 'Net Electrical Output (MW)',
+                data: [],
+                borderColor: '#10b981',
+                backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                fill: true,
+                tension: 0.3
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                x: {
+                    title: { display: true, text: 'Time (s)', color: '#94a3b8' },
+                    ticks: { color: '#94a3b8' },
+                    grid: { color: '#1e293b' }
+                },
+                y: {
+                    title: { display: true, text: 'Electrical Power (MW)', color: '#94a3b8' },
+                    ticks: { color: '#94a3b8' },
+                    grid: { color: '#1e293b' }
+                }
+            },
+            plugins: {
+                legend: { labels: { color: '#e2e8f0' } }
+            }
+        }
+    });
+
+    // --- Tokamak Physics Calculations ---
+    function calculatePhysics() {
+        const B = parseFloat(sliderB.value);     // Magnetic field in Tesla
+        const Paux = parseFloat(sliderPaux.value); // Auxiliary heating in MW
+        const n = parseFloat(sliderN.value);       // Density (10^20 m^-3)
+
+        // Energy confinement scaling (simplified IPB98(y,2) scaling dependency): tau_E ~ B^0.15 * P^-0.69
+        // Magnetic confinement scaling: higher B allows higher pressure limit (Troyon beta limit ~ B)
+        const tau_E = 0.5 * Math.pow(B / 5.3, 1.2) * Math.pow((Paux + 10) / 60, -0.5);
+
+        // Calculate Temperature T (keV) from thermal equilibrium
+        let T = (Paux * tau_E * 1.5) / (n * 1.2);
+        T = Math.min(Math.max(T, 0.1), 40.0); // Temperature range clamp
+
+        // Deuterium-Tritium cross section approximation <sigma * v> peaked around ~15-20 keV
+        const reactiveness = Math.max(0, 1 - Math.pow((T - 18) / 18, 2));
+        
+        // Fusion Power scaling: Pfus ~ n^2 * <sigma v> * Volume
+        let Pfus = 120 * Math.pow(n, 1.8) * reactiveness * Math.pow(B / 5.3, 1.5);
+        if (T < 2) Pfus = 0; // Below ignition threshold
+
+        // Magnet House Load Parasitic Loss ~ B^2 (Superconducting cooling + magnetic field maintenance)
+        const magnetPowerCost = 15 * Math.pow(B / 5.3, 2);
+
+        // Net Electrical Power:
+        // P_net_electric = (Thermal Output * Efficiency) - Inputs - Plant Parasitic Losses
+        const totalThermalPower = Pfus + Paux;
+        const grossElectricPower = totalThermalPower * ETH_EFF;
+        const netElectricPower = grossElectricPower - Paux - magnetPowerCost;
+
+        const Q = Paux > 0 ? (Pfus / Paux) : 0;
+
+        return {
+            B, Paux, n, T, Pfus, netElectricPower, Q
+        };
+    }
+
+    // --- UI Update Loop ---
+    function updateUI() {
+        const physics = calculatePhysics();
+
+        valB.innerText = physics.B.toFixed(1) + ' T';
+        valPaux.innerText = physics.Paux.toFixed(0) + ' MW';
+        valN.innerText = physics.n.toFixed(2) + ' ×10²⁰ m⁻³';
+
+        metricTemp.innerText = physics.T.toFixed(1) + ' keV';
+        metricQ.innerText = physics.Q.toFixed(2);
+        metricPfus.innerText = physics.Pfus.toFixed(0) + ' MW';
+        metricPelec.innerText = physics.netElectricPower.toFixed(0) + ' MW';
+
+        // Dynamic Color for Net Power
+        if (physics.netElectricPower < 0) {
+            metricPelec.style.color = '#ef4444';
+        } else {
+            metricPelec.style.color = '#10b981';
+        }
+
+        drawTokamak(physics);
+    }
+
+    // --- Canvas Tokamak Renderer ---
+    function drawTokamak(physics) {
+        const w = tokamakCanvas.width;
+        const h = tokamakCanvas.height;
+        const cx = w / 2;
+        const cy = h / 2;
+
+        tokCtx.clearRect(0, 0, w, h);
+
+        // 1. Draw D-shaped Outer Vessel & Magnets
+        tokCtx.strokeStyle = '#334155';
+        tokCtx.lineWidth = 12;
+        tokCtx.beginPath();
+        tokCtx.ellipse(cx, cy, 110, 80, 0, 0, Math.PI * 2);
+        tokCtx.stroke();
+
+        // Magnetic Field Line Density Visualization (Field Lines)
+        const numLines = Math.floor(physics.B * 2);
+        tokCtx.strokeStyle = `rgba(0, 210, 255, ${Math.min(physics.B / 13, 0.8)})`;
+        tokCtx.lineWidth = 1.5;
+        for (let i = 0; i < numLines; i++) {
+            let offset = (i - numLines / 2) * 6;
+            tokCtx.beginPath();
+            tokCtx.ellipse(cx, cy, 100 + offset, 70 + offset * 0.6, 0, 0, Math.PI * 2);
+            tokCtx.stroke();
+        }
+
+        // 2. Plasma Torus Core Glow (Color maps with temperature/fusion power)
+        const tempRatio = Math.min(physics.T / 25, 1.0);
+        // Color shifts from Red/Purple to Bright Cyan/White
+        const r = Math.floor(255 * (1 - tempRatio * 0.5));
+        const g = Math.floor(100 + 155 * tempRatio);
+        const b = 255;
+        const alpha = Math.min(0.2 + (physics.Pfus / 600), 0.95);
+
+        const gradient = tokCtx.createRadialGradient(cx, cy, 20, cx, cy, 85);
+        gradient.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${alpha})`);
+        gradient.addColorStop(0.7, `rgba(${r}, ${g}, ${b}, ${alpha * 0.5})`);
+        gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+
+        tokCtx.fillStyle = gradient;
+        tokCtx.beginPath();
+        tokCtx.ellipse(cx, cy, 90, 60, 0, 0, Math.PI * 2);
+        tokCtx.fill();
+
+        // Tokamak Center Solenoid Pillar
+        tokCtx.fillStyle = '#1e293b';
+        tokCtx.fillRect(cx - 20, cy - 50, 40, 100);
+        tokCtx.strokeStyle = '#475569';
+        tokCtx.lineWidth = 2;
+        tokCtx.strokeRect(cx - 20, cy - 50, 40, 100);
+    }
+
+    // --- Recording & Chart Controls ---
+    const btnToggle = document.getElementById('btn-toggle');
+    const btnReset = document.getElementById('btn-reset');
+    const timerDisplay = document.getElementById('timer');
+
+    btnToggle.addEventListener('click', () => {
+        if (!isRecording) {
+            isRecording = true;
+            btnToggle.innerText = "Stop Recording";
+            btnToggle.style.backgroundColor = "#ef4444";
+            startTime = Date.now() - elapsedTime;
+            
+            timerInterval = setInterval(() => {
+                elapsedTime = Date.now() - startTime;
+                let totalSecs = elapsedTime / 1000;
+                let mins = Math.floor(totalSecs / 60);
+                let secs = (totalSecs % 60).toFixed(1);
+                timerDisplay.innerText = `Recorded Time: ${mins.toString().padStart(2, '0')}:${secs.padStart(4, '0')}`;
+
+                // Append Data to Chart
+                const physics = calculatePhysics();
+                powerChart.data.labels.push(totalSecs.toFixed(1) + 's');
+                powerChart.data.datasets[0].data.push(physics.netElectricPower.toFixed(1));
+
+                // Limit visible chart length
+                if (powerChart.data.labels.length > 50) {
+                    powerChart.data.labels.shift();
+                    powerChart.data.datasets[0].data.shift();
+                }
+                powerChart.update('none');
+
+            }, 200);
+        } else {
+            isRecording = false;
+            btnToggle.innerText = "Resume Recording";
+            btnToggle.style.backgroundColor = "var(--accent-blue)";
+            clearInterval(timerInterval);
+        }
+    });
+
+    btnReset.addEventListener('click', () => {
+        isRecording = false;
+        clearInterval(timerInterval);
+        elapsedTime = 0;
+        timerDisplay.innerText = "Recorded Time: 00:00.0";
+        btnToggle.innerText = "Start Recording";
+        btnToggle.style.backgroundColor = "var(--accent-blue)";
+        powerChart.data.labels = [];
+        powerChart.data.datasets[0].data = [];
+        powerChart.update();
+    });
+
+    // Event Listeners for Sliders
+    [sliderB, sliderPaux, sliderN].forEach(slider => {
+        slider.addEventListener('input', updateUI);
+    });
+
+    // Initial Render
+    updateUI();
+</script>
+</body>
+</html>
